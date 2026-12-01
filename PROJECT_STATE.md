@@ -5,9 +5,14 @@
 > in the code, in git, or by running tests. Anything reported but not verified
 > goes under **Unverified**, with who reported it.
 
-**Last updated:** 2026-12-01 (cross-spawn/glob remediation PR prepared for review) / **Machine:** Windows, Node 24.11.1 / pnpm 10.30.2 / **By:** Claude Code
+**Last updated:** 2026-12-01 (audit-policy hardening PR #117 stacked on remediation PR #116; both drafts awaiting review) / **Machine:** Windows, Node 24.11.1 / pnpm 10.30.2 / **By:** Claude Code
 
 ---
+
+## Audit-policy hardening (2026-12-01, Claude Code / Windows)
+
+- Branch `fix/audit-policy-hardening`, **stacked on `fix/deps-cross-spawn-glob` (#116)** so its CI audits fixed dependencies, salvages PR #115's general audit hardening **without** the picomatch exception (GHSA-fc5q-39xc-vjpf was withdrawn on 2026-11-18, "not a security issue"). pnpm reports must reconcile per severity with their findings (low–critical; info excluded because pnpm drops it), using real report fixtures. The workbench-core lockfile goes through the same policy (`pnpm audit:workbench`), and info is now actionable there.
+- Regression-first: 4 failed / 8 passed before, 12/12 after. `main`'s five existing policy tests are unchanged. On `main`'s tree the policy fails on cross-spawn and glob as it should; on the remediation PR's tree it passes. PRs #114/#115 are superseded.
 
 ## Dependency remediation: cross-spawn and glob (2026-12-01, Claude Code / Windows)
 
@@ -573,6 +578,7 @@ Previous session results retain their original attribution below.
 
 ## Session log (newest first, keep the last 10)
 
+- **2026-12-01 (audit-policy hardening)** (Windows, Claude Code) - Salvaged #115's pnpm count reconciliation and unified npm policy without any exception, regression-first; superseded #114/#115. Draft PR; not merged; no deploy, release or Assignment 5.
 - **2026-12-01 (cross-spawn/glob remediation)** (Windows, Claude Code) - Rechecked advisories: picomatch withdrawn; new cross-spawn (critical, runtime via the MCP SDK) and glob (moderate, build) findings. Pinned cross-spawn 7.1.2 and glob 14.0.6 regression-first with Windows MCP spawn tests and a Windows CI job; lockfiles, prod audit and bundle verified. Draft PR; not merged; no deploy, release or Assignment 5.
 
 - **2026-11-17 (PR #112 review correction, Codex / Windows)** - Reproduced both coordinated explicit-request misses first (2 failed / 45 passed), then narrowed the clause split to retain `for me` actions while preserving instructional guards. Targeted core 136 passed; full core 510 passed / 2 known Windows EPERM failures; desktop guards 22 passed. Builds/types/scripts/strict contract CLEAR. Only builder/tests/state changed; PR #112 updated for final review. No Assignment 4 or merge.
@@ -590,5 +596,3 @@ Previous session results retain their original attribution below.
 - **2026-11-16 (PR #108 merge and Assignment 1)** (Windows, Codex) — Merged PR #108 with the owner's explicit approval as `592708e`; verified ancestry, tree equality to approved `91d2ea0`, and all-green post-merge CI (2,333 passed / 3 skipped). Started a new isolated Assignment 1 branch from that baseline; implemented and pushed as `7dd018f`, with local and remote heads verified equal. Five routing regressions reproduced first; removed only seven open-ended regexes; 52-row corpus, 62 targeted and 195 full Benson tests pass. Build/types/scripts/strict contract pass. Permission/audit/clarification behavior and existing tests untouched. No Assignment 1b, additional merge, deployment or release.
 
 - **2026-11-16 (PR #108 narrow corrections)** (Windows, Codex) — Regression-first fixes to inspection evidence and absolute-path kind floor on the existing Assignment 0 branch. Targeted 79/79 (21 added); full orca-core 479 passed / same 2 baseline EPERM setup failures. Builds/types/scripts/strict contract and built-export smoke pass. Only four builder/test files plus state changed. PR description will track new-head CI. No Miranda, routing, protection, merge, deployment or Assignment 1 changes.
-
-- **2026-11-16 (Codex Assignment 0)** (Windows, Codex) — Owner approved FAIL precedence; corrected section 5.8, added pure contract/delivery builders and exports with regression-first tests (58 passed), committed and pushed as `1f92b41`. Workspace build/types/scripts, built-export smoke and strict contract check pass. Full orca-core suite: 458 passed, 2 existing symlink EPERM failures, reproduced on untouched `0fe3828` and outside sandbox. No existing tests, runtime call sites or Miranda boundaries changed. Assignment 1 not started; no PR, merge or deployment. Full validation remains blocked by Windows symlink support.
