@@ -1,0 +1,3 @@
+# pnpm patches must keep their exact bytes: pnpm checks a patch against the
+# hash in pnpm-lock.yaml and applies it to LF sources, so no EOL conversion.
+patches/*.patch -text

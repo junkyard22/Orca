@@ -5,9 +5,25 @@
 > in the code, in git, or by running tests. Anything reported but not verified
 > goes under **Unverified**, with who reported it.
 
-**Last updated:** 2026-12-01 (cross-spawn/glob remediation PR prepared for review) / **Machine:** Windows, Node 24.11.1 / pnpm 10.30.2 / **By:** Claude Code
+**Last updated:** 2026-12-02 (Remediation B (tar 8.0.5 + temporary node-gyp patch) stacked on #122 for review) / **Machine:** Windows, Node 24.11.1 / pnpm 10.30.2 / **By:** Claude Code
 
 ---
+
+## Remediation B: tar 8.0.5 + temporary node-gyp patch (2026-12-02, Claude Code / Windows)
+
+- Branch `fix/deps-tar-8`, stacked on `fix/deps-minimatch-11.0.10` (#122, `101dd33`). Narrow overrides `app-builder-lib>tar` / `node-gyp>tar` → **8.0.5**. A pnpm patch of **node-gyp 12.2.0** applies the `lib/install.js` hunk of **unmerged** nodejs/node-gyp#3396 (commit `2fa51a3c4de3`). **Not officially supported upstream**; removal is tracked in #123, with an upstream recheck weekly and before any release.
+- Staged evidence through the real node-gyp CLI and a local dist server:
+  - **Stage 0, tar 7.5.22:** 7/9 tar tests pass; only the version tests fail.
+  - **Stage 1, tar 8 without the patch:** the headers download fails with `TypeError: extract needs input or file`.
+  - **Stage 2, patched:** 16/16 (including the minimatch tests). Truncated archives and checksum mismatches fail with nothing installed, and escape attempts stay inside the directory. These are boundary guards: tar 7 also blocked them.
+- A full local Windows installer build succeeded. The installer payload has no node_modules and no tar or node-gyp code, and its asar matches #122's build. Isolated install/launch/uninstall runs in the new `installer-smoke.yml` on a disposable GitHub Windows VM; it **was not run locally**, because this machine has Orca 1.6.0 installed with the same app ID.
+- Locally, both dependency audits pass with 0 actionable, and the prod audit is clean.
+
+## Remediation A: minimatch 11.0.10 (2026-12-02, Claude Code / Windows)
+
+- #116 merged as `60c64c5` (normal merge commit, ruleset `pass`, tree identical to reviewed `8b21231`). Post-merge CI: Build & Test, Windows MCP and Secret Scan pass; **Dependency Audit fails** on 20 advisories published 2026-12-01/02 against `tar` 7.5.22 (18) and `minimatch` 11.0.1 (2). All build tooling; `pnpm audit --prod` is clean.
+- Branch `fix/deps-minimatch-11.0.10` from `60c64c5`: modern minimatch override 11.0.1 → **11.0.10** in both trees (plus its dependency `@isaacs/nonrecursive-glob-match` 1.0.3 → 1.1.0). Legacy 3.1.5/5.1.9 are unchanged and outside both advisory ranges. New `scripts/dependency-regression.test.mjs` loads the copy each consumer resolves: **5 failed / 1 passed on 11.0.1** (an escaped literal became a negation; compile took 1.4 s), **6/6 on 11.0.10**. A packaged Windows build has the same 21 asar files, with `main.js` byte-identical. Resolves #120.
+- Its Dependency Audit is **expected to fail on `tar` only** (18 findings) until Remediation B. Remediation B (tar) is on hold: no officially supported electron-builder/node-gyp + tar 8 combination exists, and tar 8 breaks node-gyp's streaming extract (`extract needs input or file`). Owner decision pending.
 
 ## Dependency remediation: cross-spawn and glob (2026-12-01, Claude Code / Windows)
 
@@ -388,6 +404,8 @@ Design only — nothing here is implemented. `docs/ORCA_TASK_CONTRACT_DESIGN.md`
 
 ## Outstanding problems
 
+- Temporary node-gyp tar 8 patch and narrow tar overrides (not officially supported); remove per #123 once upstream supports tar 8. Recheck weekly and before any release.
+
 - glob 14.0.6 declares `minimatch ^11.0.5`, but both trees pin minimatch 11.0.1. The fix is behaviorally effective with 11.0.1; moving the pin is a separate decision.
 
 - **Task contracts, after Assignment 2:** (1) `contract.acceptance` holds the user goals only, while `ctx.acceptanceContract` (what Pappy judges) also includes Brain's related criteria — assignment 0's `buildTaskContract` has no input for them. Left as is; reconcile in assignment 5. (2) The routing prompt grew by ≈558 tokens per task, not the estimated 250–350; no measurement against a live model was made. (3) `buildFallbackContract` takes no workspace root, so a fallback contract does not apply the kind floor for paths that exist — it already defaults to `inspect` or `modify`, never `conversation`. (4) The desktop wiring in `main.ts` is covered by source assertions only. (5) The runner CLI passes no proposal yet (assignment 8).
@@ -573,6 +591,10 @@ Previous session results retain their original attribution below.
 
 ## Session log (newest first, keep the last 10)
 
+- **2026-12-02 (tar remediation B)** (Windows, Claude Code) - Narrow tar 8.0.5 overrides plus the upstream-aligned node-gyp patch; staged red/green through the real node-gyp CLI; full installer build and payload verified locally; isolated install/launch smoke moved to a disposable CI VM (local Orca 1.6.0 install). Tracking issue #123. Draft PR; no merge, release or Assignment 5.
+
+- **2026-12-02 (merge #116; minimatch remediation)** (Windows, Claude Code) - Merged #116 without bypass and verified it; post-merge audit red on new tar/minimatch advisories. Prepared minimatch 11.0.10 regression-first with packaged-build comparison. Investigated tar 8: no supported combination, node-gyp breaks, so held for decision. Draft PR; no merges beyond #116, no release or Assignment 5.
+
 - **2026-12-01 (cross-spawn/glob remediation)** (Windows, Claude Code) - Rechecked advisories: picomatch withdrawn; new cross-spawn (critical, runtime via the MCP SDK) and glob (moderate, build) findings. Pinned cross-spawn 7.1.2 and glob 14.0.6 regression-first with Windows MCP spawn tests and a Windows CI job; lockfiles, prod audit and bundle verified. Draft PR; not merged; no deploy, release or Assignment 5.
 
 - **2026-11-17 (PR #112 review correction, Codex / Windows)** - Reproduced both coordinated explicit-request misses first (2 failed / 45 passed), then narrowed the clause split to retain `for me` actions while preserving instructional guards. Targeted core 136 passed; full core 510 passed / 2 known Windows EPERM failures; desktop guards 22 passed. Builds/types/scripts/strict contract CLEAR. Only builder/tests/state changed; PR #112 updated for final review. No Assignment 4 or merge.
@@ -588,7 +610,3 @@ Previous session results retain their original attribution below.
 - **2026-11-16 (PR #109 merge and Assignment 1b)** (Windows, Codex) — Owner-approved merge commit `b501de9`, ancestry/tree and all-green post-merge CI verified. Fresh Assignment 1b branch; existing structured audit replacements verified before edits. Implementation committed/pushed as `a3c7a0c`. Regression-first removal of intake mode inference and runtime lexical audit fallback; permission/format functions unchanged. Benson 205 passed; orca 481 passed / same 2 Windows EPERM setup failures. Builds/types pass; strict contract REVIEW REQUIRED Rule 5 retained for PR review. Only the two selection sites, tests and state changed. No Assignment 2, further merge, deploy or release. The push required a per-command trust exception for the sandbox-owned worktree link; no persistent Git settings changed.
 
 - **2026-11-16 (PR #108 merge and Assignment 1)** (Windows, Codex) — Merged PR #108 with the owner's explicit approval as `592708e`; verified ancestry, tree equality to approved `91d2ea0`, and all-green post-merge CI (2,333 passed / 3 skipped). Started a new isolated Assignment 1 branch from that baseline; implemented and pushed as `7dd018f`, with local and remote heads verified equal. Five routing regressions reproduced first; removed only seven open-ended regexes; 52-row corpus, 62 targeted and 195 full Benson tests pass. Build/types/scripts/strict contract pass. Permission/audit/clarification behavior and existing tests untouched. No Assignment 1b, additional merge, deployment or release.
-
-- **2026-11-16 (PR #108 narrow corrections)** (Windows, Codex) — Regression-first fixes to inspection evidence and absolute-path kind floor on the existing Assignment 0 branch. Targeted 79/79 (21 added); full orca-core 479 passed / same 2 baseline EPERM setup failures. Builds/types/scripts/strict contract and built-export smoke pass. Only four builder/test files plus state changed. PR description will track new-head CI. No Miranda, routing, protection, merge, deployment or Assignment 1 changes.
-
-- **2026-11-16 (Codex Assignment 0)** (Windows, Codex) — Owner approved FAIL precedence; corrected section 5.8, added pure contract/delivery builders and exports with regression-first tests (58 passed), committed and pushed as `1f92b41`. Workspace build/types/scripts, built-export smoke and strict contract check pass. Full orca-core suite: 458 passed, 2 existing symlink EPERM failures, reproduced on untouched `0fe3828` and outside sandbox. No existing tests, runtime call sites or Miranda boundaries changed. Assignment 1 not started; no PR, merge or deployment. Full validation remains blocked by Windows symlink support.
