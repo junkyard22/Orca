@@ -114,6 +114,11 @@ jobs:
         working-directory: packages/agent-loop-core
         run: pnpm exec vitest run src/loop.test.ts
 
+      # node-gyp downloads node.lib only on Windows; the tar 8 node-gyp patch
+      # and archive checks run here as well as in the Linux audit job.
+      - name: Dependency regression (Windows)
+        run: pnpm test:dependency-regression
+
   audit:
     name: Dependency Audit
     runs-on: ubuntu-latest
@@ -163,6 +168,7 @@ jobs:
       - name: Audit dependencies
         run: |
           pnpm test:audit-policy
+          pnpm test:dependency-regression
           pnpm audit:dependencies
 
       # workbench-core is vendored with its own package-lock.json, so it does not

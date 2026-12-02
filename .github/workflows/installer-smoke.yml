@@ -1,0 +1,103 @@
+name: Windows installer smoke
+
+# Builds the real NSIS installer, installs it silently on a fresh, disposable
+# GitHub-hosted Windows VM, launches the installed app, then uninstalls it and
+# checks the uninstall. It runs where packaging can change: dependencies,
+# patches, the desktop app and this workflow. A developer machine with Orca
+# already installed is not a safe place for this test: the installer replaces
+# an existing install with the same app ID, and the app uses the real user-data
+# folder.
+
+on:
+  pull_request:
+    branches: [main, master, dev]
+    paths:
+      - package.json
+      - pnpm-lock.yaml
+      - pnpm-workspace.yaml
+      - patches/**
+      - apps/desktop/**
+      - packages/**
+      - .github/workflows/installer-smoke.yml
+  workflow_dispatch:
+
+jobs:
+  installer-smoke:
+    name: Windows installer build, install, launch, uninstall
+    runs-on: windows-latest
+    timeout-minutes: 45
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Install pnpm
+        uses: pnpm/action-setup@v6
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22.x
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build packages
+        run: pnpm --filter './packages/**' build
+
+      - name: Build the Windows installer
+        working-directory: apps/desktop
+        run: node build-dist.mjs
+
+      - name: Install silently, launch, check, uninstall
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $installer = Get-ChildItem 'apps/desktop/release' -Filter 'Orca Setup *.exe' | Select-Object -First 1
+          if (-not $installer) { throw 'installer not produced' }
+          "Installer: $($installer.Name) ($([math]::Round($installer.Length / 1MB)) MB)"
+
+          $installDir = Join-Path $env:RUNNER_TEMP 'orca-install'
+          # /D= must be the last argument and must not be quoted.
+          $p = Start-Process -FilePath $installer.FullName -ArgumentList '/S', "/D=$installDir" -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "installer exit code $($p.ExitCode)" }
+          $exe = Join-Path $installDir 'Orca.exe'
+          if (-not (Test-Path $exe)) { throw "Orca.exe not installed at $installDir" }
+          $uninstallKey = Get-ChildItem 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall' |
+            Where-Object { (Get-ItemProperty $_.PSPath).DisplayName -like 'Orca *' } | Select-Object -First 1
+          if (-not $uninstallKey) { throw 'no uninstall registration after install' }
+          "Installed: $exe"
+          $nodeModules = Get-ChildItem $installDir -Recurse -Directory -Filter node_modules -ErrorAction SilentlyContinue
+          if ($nodeModules) { throw "installed app contains node_modules: $($nodeModules.FullName -join ', ')" }
+          $unpacked = Join-Path $installDir 'resources/app.asar.unpacked'
+          if (Test-Path $unpacked) { throw 'installed app contains app.asar.unpacked' }
+
+          $app = Start-Process -FilePath $exe -PassThru
+          $deadline = (Get-Date).AddSeconds(45)
+          $healthy = $false
+          while ((Get-Date) -lt $deadline) {
+            Start-Sleep -Seconds 3
+            if ($app.HasExited) { throw "Orca exited during startup with code $($app.ExitCode)" }
+            $procs = @(Get-Process -Name Orca -ErrorAction SilentlyContinue)
+            if ($procs.Count -ge 3) { $healthy = $true; break }
+          }
+          if (-not $healthy) { throw "Orca did not start its window processes (found $(@(Get-Process -Name Orca -ErrorAction SilentlyContinue).Count))" }
+          Start-Sleep -Seconds 10
+          if ($app.HasExited) { throw "Orca exited after startup with code $($app.ExitCode)" }
+          $procs = @(Get-Process -Name Orca -ErrorAction SilentlyContinue)
+          "Running: $($procs.Count) Orca processes; window titles: $(($procs | Where-Object MainWindowTitle | ForEach-Object MainWindowTitle) -join ', ')"
+          $procs | Stop-Process -Force
+          Start-Sleep -Seconds 3
+
+          $uninstaller = Get-ChildItem $installDir -Filter 'Uninstall Orca*.exe' | Select-Object -First 1
+          if (-not $uninstaller) { throw 'uninstaller not installed' }
+          Start-Process -FilePath $uninstaller.FullName -ArgumentList '/S' -Wait
+          # The NSIS uninstaller re-launches itself from a temp copy; wait for it to finish.
+          $deadline = (Get-Date).AddSeconds(90)
+          while ((Get-Date) -lt $deadline -and (Test-Path $exe)) { Start-Sleep -Seconds 3 }
+          if (Test-Path $exe) { throw 'Orca.exe still present after uninstall' }
+          $left = Get-ChildItem 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall' |
+            Where-Object { (Get-ItemProperty $_.PSPath).DisplayName -like 'Orca *' }
+          if ($left) { throw 'uninstall registration still present after uninstall' }
+          'Uninstalled cleanly.'
