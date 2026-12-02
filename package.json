@@ -60,7 +60,12 @@
       "qs": ">=6.16.1 <7.0.0",
       "tmp": ">=0.2.7",
       "tar": ">=7.5.18",
+      "app-builder-lib>tar": "8.0.5",
+      "node-gyp>tar": "8.0.5",
       "body-parser": ">=2.4.0 <3.0.0"
+    },
+    "patchedDependencies": {
+      "node-gyp@12.2.0": "patches/node-gyp@12.2.0.patch"
     }
   },
   "devDependencies": {

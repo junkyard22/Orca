@@ -90,3 +90,53 @@ asar files as before, and `main.js` is byte-identical, so electron-builder's
 run by the Dependency Audit job) loads the copy each consumer actually
 resolves and checks the installed versions, both fixes and glob 14
 compatibility.
+
+## December 2026: tar 8.0.5 with a temporary node-gyp patch (not officially supported)
+
+**This combination is a temporary measure. It is not supported by node-gyp
+or electron-builder.** Removal is tracked in issue #123. Recheck upstream
+weekly and before any release.
+
+18 advisories were published 2026-12-01/02 against tar 7.5.22. They cover
+symlink escapes from the extraction directory, PAX header injection, crashes
+and DoS. Seventeen are fixed only in tar 8 (≥ 8.0.2). tar 8 is an API rewrite:
+promises only, no Node streams, no `sync` option, Node ≥ 22. When this was
+written, no electron-builder release (26.x, 27.0.0-alpha.15) and no node-gyp
+release (≤ 13.1.0) declared tar 8.
+
+- **Narrow overrides:** `app-builder-lib>tar` and `node-gyp>tar` are pinned
+  to exactly **8.0.5**, for the only two tar consumers. tar 8.0.5 has SLSA
+  provenance and no dependencies, and its lockfile integrity matches the
+  registry. tar 7.5.22 and its dependencies are gone from the lockfile, and
+  workbench-core has no tar.
+- **app-builder-lib 26.15.7:** `targets/archive.js` uses
+  `create({ file, portable, cwd, prefix }, [dir])`, and `util/electronGet.js`
+  uses `extract({ file, cwd, strip: 1 })`. Both work unchanged on tar 8.0.5.
+- **node-gyp 12.2.0:** `lib/install.js` extracts downloaded Node headers by
+  piping into `tar.extract({ strip, cwd, filter, onwarn })`. tar 8 rejects
+  that (`TypeError: extract needs input or file`), and the headers download
+  fails. `patches/node-gyp@12.2.0.patch` (`pnpm.patchedDependencies`,
+  pinned to node-gyp 12.2.0) applies the `lib/install.js` hunk of the
+  **unmerged** upstream PR nodejs/node-gyp#3396, commit
+  `2fa51a3c4de3353195ff9f3bf37965365314110b`:
+  `(source) => tar.extract({ input: source, ... })`. Its `package.json` range
+  change is not applied; the override supplies tar 8.0.5. Patch SHA-256
+  `e52d8804db1e9759e4f07af757e58e949175f296dd9eb19e76ed8f8da47979de`, as
+  recorded by pnpm.
+- **Exposure:** build tooling only. Orca's desktop has no runtime
+  dependencies, so electron-builder has no native modules to rebuild and does
+  not run node-gyp when packaging. The installed app contains no
+  `node_modules` and no tar or node-gyp code.
+
+`scripts/dependency-regression.test.mjs` runs the **real node-gyp CLI**
+against a local dist server, on Linux in the Dependency Audit job and on
+Windows in the `windows-mcp` job. It covers: downloaded headers (with
+checksum verification, and `node.lib` on Windows); a local `--tarball`;
+failure on a truncated download and on a checksum mismatch, with nothing
+installed; and archive entries that try to leave the extraction directory
+(`..`, absolute paths, a symlink then a write through it), both through
+node-gyp and through app-builder-lib's tar. These escape cases are boundary
+guards: tar 7.5.22 also blocked them, so they do not reproduce the specific
+tar 7 advisories. `.github/workflows/installer-smoke.yml` builds the real
+NSIS installer on a disposable GitHub Windows VM, installs it silently,
+launches the installed app, uninstalls it and checks the uninstall.
