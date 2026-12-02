@@ -67,6 +67,53 @@ jobs:
         env:
           OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY || '' }}
 
+  # Orca ships as a Windows desktop app, and Windows is where MCP servers are
+  # spawned through batch shims (npx.cmd) and cmd.exe argument parsing.  The
+  # Linux job cannot exercise that: these tests are skipped there.  This job
+  # runs the real MCP spawn path (cross-spawn via the MCP SDK) and the MCP
+  # process-tool approval and authorization suites on Windows.
+  windows-mcp:
+    name: Windows MCP process & approval tests
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Install pnpm
+        uses: pnpm/action-setup@v6
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22.x
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build packages
+        run: pnpm --filter './packages/**' build
+
+      # Fails if the Windows-only cases were skipped instead of run.
+      - name: MCP server spawning and argument handling (Windows)
+        working-directory: packages/mcp-client
+        shell: bash
+        run: |
+          pnpm exec vitest run src/windowsSpawn.test.ts --reporter=default --reporter=json --outputFile=windows-spawn.json
+          node -e "const r=require('./windows-spawn.json'); if (r.numPassedTests < 5 || r.numFailedTests || r.numPendingTests) { console.error('Windows MCP spawn tests did not all run and pass', r.numPassedTests, r.numFailedTests, r.numPendingTests); process.exit(1) }"
+
+      - name: MCP client suite (Windows)
+        run: pnpm --filter @clawde/mcp-client test
+
+      - name: MCP process-tool approval and authorization (Windows)
+        working-directory: apps/desktop
+        run: pnpm exec vitest run src/toolAuthorization.test.ts src/approvalBroker.test.ts src/agents/verifiedToolExecution.test.ts
+
+      - name: Shared agent loop MCP approval (Windows)
+        working-directory: packages/agent-loop-core
+        run: pnpm exec vitest run src/loop.test.ts
+
   audit:
     name: Dependency Audit
     runs-on: ubuntu-latest
