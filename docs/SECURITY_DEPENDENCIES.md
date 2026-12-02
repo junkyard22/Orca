@@ -65,6 +65,29 @@ that range.
 The withdrawn advisory GHSA-fc5q-39xc-vjpf (picomatch, "not a security issue",
 2026-11-18) is no longer reported, and no exception exists for it.
 
+## Audit report validation (December 2026)
+
+`scripts/audit-dependencies.mjs` treats an audit report as complete only if
+it explains every vulnerability it counts:
+
+- **pnpm:** for each of low, moderate, high and critical,
+  `metadata.vulnerabilities` must equal the number of findings of that
+  severity in the details. pnpm forwards the registry's quick-audit response,
+  which counts one vulnerability per finding (advisory × installed version);
+  this was verified against real pnpm 10.30.2 reports, now kept as test
+  fixtures. `info` is not reconciled, because pnpm `--json` always drops info
+  advisories from the details. A count the details do not explain, or an
+  unknown severity, makes the report invalid and the audit fails.
+- **workbench-core npm lockfile:** CI runs `pnpm audit:workbench`, which
+  applies the same validation to `npm audit --json` (report version 2,
+  per-package counts, well-formed entries) instead of
+  `npm audit --audit-level low`. Every severity is actionable, which is
+  stricter than before (info was ignored), and so is every package affected
+  through another.
+
+No advisory is exempted by this validation. The legacy minimatch
+classification above is unchanged.
+
 ## December 2026: minimatch 11.0.10
 
 **minimatch 11.0.1 → 11.0.10** (root override `minimatch@>=9`, workbench-core

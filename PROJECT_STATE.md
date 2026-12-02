@@ -5,9 +5,23 @@
 > in the code, in git, or by running tests. Anything reported but not verified
 > goes under **Unverified**, with who reported it.
 
-**Last updated:** 2026-12-02 (Remediation B (tar 8.0.5 + temporary node-gyp patch) stacked on #122 for review) / **Machine:** Windows, Node 24.11.1 / pnpm 10.30.2 / **By:** Claude Code
+**Last updated:** 2026-12-02 (#124 merged with Remediations A and B; #117 updated from main for review) / **Machine:** Windows, Node 24.11.1 / pnpm 10.30.2 / **By:** Claude Code
 
 ---
+
+## Remediations A and B merged; #117 updated from main (2026-12-02, Claude Code / Windows)
+
+- **#124 merged as `8cb95f0`** (normal merge commit pinned to reviewed head `632e655`; parents `60c64c5` and `632e655`; tree `00b8e7a` identical to the reviewed head; ruleset `pass`, no bypass). It carries Remediation A (`101dd33`, minimatch 11.0.10) and Remediation B (`632e655`, tar 8.0.5 + temporary node-gyp patch). Before merging, all six checks passed on fresh runs against `main` (the first attempts were lost in GitHub's Actions incident that day). Post-merge CI on `main` passed (Build & Test, Dependency Audit, Windows MCP, Secret Scan); installer smoke runs on pull requests only.
+- **#122** shows as merged because its head `101dd33` reached `main` through #124; it was never merged on its own (its Dependency Audit failed without the tar fix). **#120 closed** by `101dd33`; verified on `main`: minimatch 11.0.10 in both trees, legacy 3.1.5/5.1.9 unchanged, only tar 8.0.5. **#123 stays open** for removing the node-gyp patch and the tar overrides.
+- **#117** (`fix/audit-policy-hardening`) updated by merging `main` (no rebase, no force-push) and retargeted to `main`. Conflicts were documentation only: `docs/SECURITY_DEPENDENCIES.md` keeps all three December sections (audit validation, minimatch, tar), and this file keeps every section and log entry. `ci.yml` and `package.json` merged automatically: the Dependency Audit job runs `test:audit-policy`, `test:dependency-regression`, `audit:dependencies` and #117's `audit:workbench`; the Windows job keeps the dependency regression step.
+- **Local install pitfall found:** in a checkout last installed before the tar change, `pnpm install --frozen-lockfile` reported "Already up to date" but left the `node-gyp@12.2.0_patch_hash=…` directory **unpatched** and orphaned `glob@14.0.2` → minimatch 11.0.1 in the store; 7 of 16 dependency regression tests failed. Removing the root `node_modules` and reinstalling fixed it (16/16). CI installs from scratch and is unaffected. After pulling this change, reinstall from a clean root `node_modules`; the regression tests detect the problem.
+
+| Branch | Head | Pushed? | Status |
+|---|---|---|---|
+| `main` | `8cb95f0` | GitHub | #124 merged; post-merge CI green. |
+| `fix/deps-tar-8` / `fix/deps-minimatch-11.0.10` | `632e655` / `101dd33` | yes | Contained in `main`. |
+| `fix/audit-policy-hardening` (#117) | this merge of `main` | yes | Draft, against `main`, awaiting review. Not merged. |
+| `codex/task-contract-assignment-4` (#113) | `ca6996d` | yes | Untouched; not merged. |
 
 ## Remediation B: tar 8.0.5 + temporary node-gyp patch (2026-12-02, Claude Code / Windows)
 
@@ -24,6 +38,11 @@
 - #116 merged as `60c64c5` (normal merge commit, ruleset `pass`, tree identical to reviewed `8b21231`). Post-merge CI: Build & Test, Windows MCP and Secret Scan pass; **Dependency Audit fails** on 20 advisories published 2026-12-01/02 against `tar` 7.5.22 (18) and `minimatch` 11.0.1 (2). All build tooling; `pnpm audit --prod` is clean.
 - Branch `fix/deps-minimatch-11.0.10` from `60c64c5`: modern minimatch override 11.0.1 → **11.0.10** in both trees (plus its dependency `@isaacs/nonrecursive-glob-match` 1.0.3 → 1.1.0). Legacy 3.1.5/5.1.9 are unchanged and outside both advisory ranges. New `scripts/dependency-regression.test.mjs` loads the copy each consumer resolves: **5 failed / 1 passed on 11.0.1** (an escaped literal became a negation; compile took 1.4 s), **6/6 on 11.0.10**. A packaged Windows build has the same 21 asar files, with `main.js` byte-identical. Resolves #120.
 - Its Dependency Audit is **expected to fail on `tar` only** (18 findings) until Remediation B. Remediation B (tar) is on hold: no officially supported electron-builder/node-gyp + tar 8 combination exists, and tar 8 breaks node-gyp's streaming extract (`extract needs input or file`). Owner decision pending.
+
+## Audit-policy hardening (2026-12-01, Claude Code / Windows)
+
+- Branch `fix/audit-policy-hardening`, **stacked on `fix/deps-cross-spawn-glob` (#116)** so its CI audits fixed dependencies, salvages PR #115's general audit hardening **without** the picomatch exception (GHSA-fc5q-39xc-vjpf was withdrawn on 2026-11-18, "not a security issue"). pnpm reports must reconcile per severity with their findings (low–critical; info excluded because pnpm drops it), using real report fixtures. The workbench-core lockfile goes through the same policy (`pnpm audit:workbench`), and info is now actionable there.
+- Regression-first: 4 failed / 8 passed before, 12/12 after. `main`'s five existing policy tests are unchanged. On `main`'s tree the policy fails on cross-spawn and glob as it should; on the remediation PR's tree it passes. PRs #114/#115 are superseded.
 
 ## Dependency remediation: cross-spawn and glob (2026-12-01, Claude Code / Windows)
 
@@ -406,7 +425,9 @@ Design only — nothing here is implemented. `docs/ORCA_TASK_CONTRACT_DESIGN.md`
 
 - Temporary node-gyp tar 8 patch and narrow tar overrides (not officially supported); remove per #123 once upstream supports tar 8. Recheck weekly and before any release.
 
-- glob 14.0.6 declares `minimatch ^11.0.5`, but both trees pin minimatch 11.0.1. The fix is behaviorally effective with 11.0.1; moving the pin is a separate decision.
+- ~~glob 14.0.6 declares `minimatch ^11.0.5`, but both trees pin minimatch 11.0.1.~~ Fixed by `101dd33` (minimatch 11.0.10), merged in `8cb95f0`; #120 closed.
+
+- A checkout installed before the tar change can keep an unpatched node-gyp after an in-place `pnpm install` (see the 2026-12-02 section). Reinstall from a clean root `node_modules`.
 
 - **Task contracts, after Assignment 2:** (1) `contract.acceptance` holds the user goals only, while `ctx.acceptanceContract` (what Pappy judges) also includes Brain's related criteria — assignment 0's `buildTaskContract` has no input for them. Left as is; reconcile in assignment 5. (2) The routing prompt grew by ≈558 tokens per task, not the estimated 250–350; no measurement against a live model was made. (3) `buildFallbackContract` takes no workspace root, so a fallback contract does not apply the kind floor for paths that exist — it already defaults to `inspect` or `modify`, never `conversation`. (4) The desktop wiring in `main.ts` is covered by source assertions only. (5) The runner CLI passes no proposal yet (assignment 8).
 - **Baseline Windows validation limitation:** the same two `toolFilesystemEvidence.test.ts` cases fail before assertions with symlink-creation `EPERM` (lines 67 and 183), previously reproduced on baseline `0fe3828` and outside the sandbox. Recurred in Assignment 1b's full orca-core suite; no new package-test failure. Merged main's Linux CI passes their 13-case file. No test was weakened or skipped.
@@ -461,6 +482,12 @@ Design only — nothing here is implemented. `docs/ORCA_TASK_CONTRACT_DESIGN.md`
 ---
 
 ## Last verified tests
+
+2026-12-02, #117 merged with `main` `8cb95f0` (Windows, Node 24.11.1 / pnpm 10.30.2), after a clean reinstall of the root `node_modules`:
+
+- `pnpm test:dependency-regression` **16/16**; `pnpm test:audit-policy` **12/12**; `pnpm audit:dependencies` and `pnpm audit:workbench` **0 actionable**; `pnpm audit --prod` no known vulnerabilities.
+- `pnpm --filter "./packages/**" build`, `pnpm -r exec tsc --noEmit`, `pnpm typecheck:scripts`: exit 0. `pnpm contract:check:strict`: **CLEAR** (15 changed files).
+- `main` `8cb95f0` post-merge CI (run 46955659503): Build & Test, Dependency Audit (5/5 policy, 16/16 regression, 0 actionable, workbench 0), Windows MCP (16/16 regression) pass. #124 pre-merge: all six checks pass, installer smoke installed, launched (4 processes, window "Orca") and uninstalled cleanly (run 46954946955).
 
 2026-11-16 session evidence (no local tests/builds/typechecks rerun because Assignment 2 stopped before code):
 
@@ -591,9 +618,13 @@ Previous session results retain their original attribution below.
 
 ## Session log (newest first, keep the last 10)
 
+- **2026-12-02 (merge #124; update #117)** (Windows, Claude Code) - After an Actions outage, fresh CI on #124 passed all six checks; merged pinned to `632e655` as `8cb95f0` without bypass, tree and ancestry verified, post-merge CI green. #122 incorporated, #120 closed, #123 open. Merged `main` into #117, resolved documentation conflicts keeping both sides; found and documented an in-place pnpm install that left node-gyp unpatched. #117 and #113 not merged; no release, deploy or Assignment 5.
+
 - **2026-12-02 (tar remediation B)** (Windows, Claude Code) - Narrow tar 8.0.5 overrides plus the upstream-aligned node-gyp patch; staged red/green through the real node-gyp CLI; full installer build and payload verified locally; isolated install/launch smoke moved to a disposable CI VM (local Orca 1.6.0 install). Tracking issue #123. Draft PR; no merge, release or Assignment 5.
 
 - **2026-12-02 (merge #116; minimatch remediation)** (Windows, Claude Code) - Merged #116 without bypass and verified it; post-merge audit red on new tar/minimatch advisories. Prepared minimatch 11.0.10 regression-first with packaged-build comparison. Investigated tar 8: no supported combination, node-gyp breaks, so held for decision. Draft PR; no merges beyond #116, no release or Assignment 5.
+
+- **2026-12-01 (audit-policy hardening)** (Windows, Claude Code) - Salvaged #115's pnpm count reconciliation and unified npm policy without any exception, regression-first; superseded #114/#115. Draft PR; not merged; no deploy, release or Assignment 5.
 
 - **2026-12-01 (cross-spawn/glob remediation)** (Windows, Claude Code) - Rechecked advisories: picomatch withdrawn; new cross-spawn (critical, runtime via the MCP SDK) and glob (moderate, build) findings. Pinned cross-spawn 7.1.2 and glob 14.0.6 regression-first with Windows MCP spawn tests and a Windows CI job; lockfiles, prod audit and bundle verified. Draft PR; not merged; no deploy, release or Assignment 5.
 
@@ -606,7 +637,3 @@ Previous session results retain their original attribution below.
 - **2026-11-17 (task contracts, Assignment 2)** (cloud container, Claude) — Applied the owner-approved ownership correction (proposal schema and validator to `maestro-core`, one validator, no manifest change), then implemented Assignment 2 as specified: Brain's decision may carry a validated contract proposal; the runtime fixes, traces and returns the contract; nothing enforces it. Tests first; builds, typechecks and strict contract check pass. PR opened for review; Assignment 3 not started.
 
 - **2026-11-16 (PR #110 merge / Assignment 2 preflight)** (Windows, Codex) - Owner accepted Rule 5. Merged approved head `27dff96` via merge commit `133a36e`; ancestry/tree equality and all-green post-merge CI verified (2,407 passed / 3 skipped). Fast-forwarded local main and created fresh Assignment 2 branch. Stopped before tests/code: required Maestro-to-orca validator dependency conflicts with existing reverse dependency and scope ban on dependency changes. Only this state record changed; corrected handoff required. Gates, enforcement and check rules unchanged. No Assignment 3, deploy or release.
-
-- **2026-11-16 (PR #109 merge and Assignment 1b)** (Windows, Codex) — Owner-approved merge commit `b501de9`, ancestry/tree and all-green post-merge CI verified. Fresh Assignment 1b branch; existing structured audit replacements verified before edits. Implementation committed/pushed as `a3c7a0c`. Regression-first removal of intake mode inference and runtime lexical audit fallback; permission/format functions unchanged. Benson 205 passed; orca 481 passed / same 2 Windows EPERM setup failures. Builds/types pass; strict contract REVIEW REQUIRED Rule 5 retained for PR review. Only the two selection sites, tests and state changed. No Assignment 2, further merge, deploy or release. The push required a per-command trust exception for the sandbox-owned worktree link; no persistent Git settings changed.
-
-- **2026-11-16 (PR #108 merge and Assignment 1)** (Windows, Codex) — Merged PR #108 with the owner's explicit approval as `592708e`; verified ancestry, tree equality to approved `91d2ea0`, and all-green post-merge CI (2,333 passed / 3 skipped). Started a new isolated Assignment 1 branch from that baseline; implemented and pushed as `7dd018f`, with local and remote heads verified equal. Five routing regressions reproduced first; removed only seven open-ended regexes; 52-row corpus, 62 targeted and 195 full Benson tests pass. Build/types/scripts/strict contract pass. Permission/audit/clarification behavior and existing tests untouched. No Assignment 1b, additional merge, deployment or release.

@@ -176,7 +176,8 @@ jobs:
       # That blind spot let a high-severity postcss advisory sit unreported, so
       # the second lockfile gets its own gate.  --no-workspaces stops npm from
       # trying to resolve the repo's `workspace:*` specifiers, which it cannot
-      # parse.
+      # parse.  It runs through the same audit policy as the pnpm tree: every
+      # severity is actionable (stricter than the previous --audit-level low,
+      # which ignored info), and failed or malformed npm reports fail the step.
       - name: Audit workbench-core lockfile
-        working-directory: packages/workbench-core
-        run: npm audit --no-workspaces --audit-level low
+        run: pnpm audit:workbench
