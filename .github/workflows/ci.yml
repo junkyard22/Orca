@@ -163,6 +163,7 @@ jobs:
       - name: Audit dependencies
         run: |
           pnpm test:audit-policy
+          pnpm test:dependency-regression
           pnpm audit:dependencies
 
       # workbench-core is vendored with its own package-lock.json, so it does not

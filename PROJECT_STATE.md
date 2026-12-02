@@ -5,9 +5,15 @@
 > in the code, in git, or by running tests. Anything reported but not verified
 > goes under **Unverified**, with who reported it.
 
-**Last updated:** 2026-12-01 (cross-spawn/glob remediation PR prepared for review) / **Machine:** Windows, Node 24.11.1 / pnpm 10.30.2 / **By:** Claude Code
+**Last updated:** 2026-12-02 (#116 merged as `60c64c5`; minimatch remediation PR prepared; tar remediation awaiting owner decision) / **Machine:** Windows, Node 24.11.1 / pnpm 10.30.2 / **By:** Claude Code
 
 ---
+
+## Remediation A: minimatch 11.0.10 (2026-12-02, Claude Code / Windows)
+
+- #116 merged as `60c64c5` (normal merge commit, ruleset `pass`, tree identical to reviewed `8b21231`). Post-merge CI: Build & Test, Windows MCP and Secret Scan pass; **Dependency Audit fails** on 20 advisories published 2026-12-01/02 against `tar` 7.5.22 (18) and `minimatch` 11.0.1 (2). All build tooling; `pnpm audit --prod` is clean.
+- Branch `fix/deps-minimatch-11.0.10` from `60c64c5`: modern minimatch override 11.0.1 → **11.0.10** in both trees (plus its dependency `@isaacs/nonrecursive-glob-match` 1.0.3 → 1.1.0). Legacy 3.1.5/5.1.9 are unchanged and outside both advisory ranges. New `scripts/dependency-regression.test.mjs` loads the copy each consumer resolves: **5 failed / 1 passed on 11.0.1** (an escaped literal became a negation; compile took 1.4 s), **6/6 on 11.0.10**. A packaged Windows build has the same 21 asar files, with `main.js` byte-identical. Resolves #120.
+- Its Dependency Audit is **expected to fail on `tar` only** (18 findings) until Remediation B. Remediation B (tar) is on hold: no officially supported electron-builder/node-gyp + tar 8 combination exists, and tar 8 breaks node-gyp's streaming extract (`extract needs input or file`). Owner decision pending.
 
 ## Dependency remediation: cross-spawn and glob (2026-12-01, Claude Code / Windows)
 
@@ -573,6 +579,8 @@ Previous session results retain their original attribution below.
 
 ## Session log (newest first, keep the last 10)
 
+- **2026-12-02 (merge #116; minimatch remediation)** (Windows, Claude Code) - Merged #116 without bypass and verified it; post-merge audit red on new tar/minimatch advisories. Prepared minimatch 11.0.10 regression-first with packaged-build comparison. Investigated tar 8: no supported combination, node-gyp breaks, so held for decision. Draft PR; no merges beyond #116, no release or Assignment 5.
+
 - **2026-12-01 (cross-spawn/glob remediation)** (Windows, Claude Code) - Rechecked advisories: picomatch withdrawn; new cross-spawn (critical, runtime via the MCP SDK) and glob (moderate, build) findings. Pinned cross-spawn 7.1.2 and glob 14.0.6 regression-first with Windows MCP spawn tests and a Windows CI job; lockfiles, prod audit and bundle verified. Draft PR; not merged; no deploy, release or Assignment 5.
 
 - **2026-11-17 (PR #112 review correction, Codex / Windows)** - Reproduced both coordinated explicit-request misses first (2 failed / 45 passed), then narrowed the clause split to retain `for me` actions while preserving instructional guards. Targeted core 136 passed; full core 510 passed / 2 known Windows EPERM failures; desktop guards 22 passed. Builds/types/scripts/strict contract CLEAR. Only builder/tests/state changed; PR #112 updated for final review. No Assignment 4 or merge.
@@ -590,5 +598,3 @@ Previous session results retain their original attribution below.
 - **2026-11-16 (PR #108 merge and Assignment 1)** (Windows, Codex) — Merged PR #108 with the owner's explicit approval as `592708e`; verified ancestry, tree equality to approved `91d2ea0`, and all-green post-merge CI (2,333 passed / 3 skipped). Started a new isolated Assignment 1 branch from that baseline; implemented and pushed as `7dd018f`, with local and remote heads verified equal. Five routing regressions reproduced first; removed only seven open-ended regexes; 52-row corpus, 62 targeted and 195 full Benson tests pass. Build/types/scripts/strict contract pass. Permission/audit/clarification behavior and existing tests untouched. No Assignment 1b, additional merge, deployment or release.
 
 - **2026-11-16 (PR #108 narrow corrections)** (Windows, Codex) — Regression-first fixes to inspection evidence and absolute-path kind floor on the existing Assignment 0 branch. Targeted 79/79 (21 added); full orca-core 479 passed / same 2 baseline EPERM setup failures. Builds/types/scripts/strict contract and built-export smoke pass. Only four builder/test files plus state changed. PR description will track new-head CI. No Miranda, routing, protection, merge, deployment or Assignment 1 changes.
-
-- **2026-11-16 (Codex Assignment 0)** (Windows, Codex) — Owner approved FAIL precedence; corrected section 5.8, added pure contract/delivery builders and exports with regression-first tests (58 passed), committed and pushed as `1f92b41`. Workspace build/types/scripts, built-export smoke and strict contract check pass. Full orca-core suite: 458 passed, 2 existing symlink EPERM failures, reproduced on untouched `0fe3828` and outside sandbox. No existing tests, runtime call sites or Miranda boundaries changed. Assignment 1 not started; no PR, merge or deployment. Full validation remains blocked by Windows symlink support.

@@ -17,8 +17,8 @@ as not affected by this specific defect, based on source inspection.
 
 Electron's asar tooling and EJS's filelist still require the callable legacy
 minimatch API; replacing it with the object exported by minimatch 11 would
-break those consumers. Modern minimatch consumers are overridden to 11.0.1,
-and modern glob consumers to 14.0.2. Legacy glob 7 retains its callback API.
+break those consumers. Modern minimatch consumers are overridden to 11.0.10,
+and modern glob consumers to 14.0.6. Legacy glob 7 retains its callback API.
 
 `scripts/audit-dependencies.mjs` reports the two exact legacy versions
 explicitly. It does not exempt any other version, package or advisory. In
@@ -58,11 +58,35 @@ spawn path, and the `windows-mcp` CI job runs it on Windows (Linux skips it).
 **glob 14.0.6** (root override `glob@>=9`, workbench-core `overrides.glob`).
 GHSA-qxr8-q827-836c (moderate, `>=13.0.5 <=14.0.5`): `ignore` patterns lacked
 the brace-expansion limit. Build tooling only in both lockfiles. glob 14.0.6
-declares `minimatch ^11.0.5`, while both trees still pin minimatch 11.0.1 (see
-above). 11.0.1 already implements `braceExpandMax`, and with it glob 14.0.6
-bounds a large `ignore` brace expansion (about 140 ms, flat) where 14.0.2 grows
-with the pattern. Moving the minimatch pin to satisfy the declared range is a
-separate decision.
+declares `minimatch ^11.0.5`. Both trees pinned minimatch 11.0.1 when this
+was written; the pin moved to 11.0.10 in December 2026 (below), which satisfies
+that range.
 
 The withdrawn advisory GHSA-fc5q-39xc-vjpf (picomatch, "not a security issue",
 2026-11-18) is no longer reported, and no exception exists for it.
+
+## December 2026: minimatch 11.0.10
+
+**minimatch 11.0.1 → 11.0.10** (root override `minimatch@>=9`, workbench-core
+`overrides.minimatch`). Published 2026-12-01:
+
+- GHSA-cf2h-pxjq-68xw (high, `>=11.0.0 <=11.0.6`): compiling a long wildcard
+  pattern is quadratic. 8000 `*` parts took about 1.3 s on 11.0.1 and
+  18 ms on 11.0.10.
+- GHSA-c859-jr93-m5j4 (moderate, `>=7.4.0 <=11.0.7`): `escape()` output
+  could match more or less than the literal. On 11.0.1, `escape('!secret.txt')`
+  became a negation that matches `passwd`, and `escape('#notes.md')` became a
+  comment.
+
+Both are build tooling only (`app-builder-lib`, `@electron/universal`,
+glob 14; nothing ships). 11.0.10 brings `@isaacs/nonrecursive-glob-match`
+1.0.3 → 1.1.0 (same maintainer). The legacy 3.1.5 and 5.1.9 copies are outside
+both ranges and stay as classified above. glob 14.0.6 now loads the
+`^11.0.5` it declares (issue #120). A packaged Windows build has the same 21
+asar files as before, and `main.js` is byte-identical, so electron-builder's
+`files` matching is unchanged.
+
+`scripts/dependency-regression.test.mjs` (`pnpm test:dependency-regression`,
+run by the Dependency Audit job) loads the copy each consumer actually
+resolves and checks the installed versions, both fixes and glob 14
+compatibility.
